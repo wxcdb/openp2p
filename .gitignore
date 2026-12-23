@@ -26,3 +26,22 @@ lib/openp2p.dll
 cmd/config.json0
 test/docker/Dockerfile
 test/docker/get-client.sh
+# Android build outputs and local machine files
+app/.gradle/
+app/.kotlin/
+app/.idea/
+app/app/.cxx/
+app/app/build/
+app/local.properties
+app/app/local.properties
+# Never commit signing keys or credentials
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+# Release binaries are attached to GitHub Releases, not stored in the source tree
+release/*
+
+app/keystore.properties
+screenshots/
+IOS_UI_REWRITE_PROMPT.md

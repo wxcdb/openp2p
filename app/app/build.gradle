@@ -1,32 +1,47 @@
 plugins {
     id 'com.android.application'
-    id 'kotlin-android'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
 android {
+    namespace "cn.openp2p"
+    compileSdk 34
+    buildToolsVersion "34.0.0"
+
     signingConfigs {
         release {
-            storeFile file('C:\\work\\src\\openp2p-client\\app\\openp2p.jks')
-            storePassword 'YOUR-PASSWORD'
-            keyAlias 'openp2p.keys'
-            keyPassword 'YOUR-PASSWORD'
+            storeFile file(keystoreProperties['storeFile'] ?: 'openp2p-release.jks')
+            storePassword keystoreProperties['storePassword'] ?: ''
+            keyAlias keystoreProperties['keyAlias'] ?: 'openp2p'
+            keyPassword keystoreProperties['keyPassword'] ?: ''
         }
     }
-    compileSdkVersion 31
-    buildToolsVersion "30.0.3"
 
     defaultConfig {
         applicationId "cn.openp2p"
-        minSdkVersion 16
-        targetSdkVersion 31
-        versionCode 1
-        versionName "2718281828"
+        minSdk 26
+        targetSdk 34
+        versionCode 32523
+        versionName "3.25.23"
 
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        namespace "cn.openp2p"
+        // Release builds ship arm64-v8a only by default to keep the APK small.
+        // Override for emulator testing: ./gradlew assembleDebug -Pabi=arm64-v8a,x86_64
+        def abis = (project.findProperty("abi") ?: "arm64-v8a").toString().split(",")
+        ndk {
+            abiFilters.addAll(abis.collect { it.trim() })
+        }
     }
 
     buildTypes {
+        debug {
+            minifyEnabled false
+        }
         release {
             minifyEnabled true
             shrinkResources true
@@ -34,30 +49,51 @@ android {
             signingConfig signingConfigs.release
         }
     }
+
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions {
-        jvmTarget = '1.8'
+        jvmTarget = '17'
     }
     buildFeatures {
         viewBinding true
+        buildConfig true
     }
+    packaging {
+        jniLibs {
+            // Compress native libraries inside the APK to keep the download size small.
+            useLegacyPackaging true
+        }
+        resources {
+            excludes += [
+                    'META-INF/*.version',
+                    'META-INF/*.kotlin_module',
+                    'META-INF/MANIFEST.MF',
+                    'META-INF/LICENSE*',
+                    'META-INF/NOTICE*',
+                    'kotlin/**',
+                    'DebugProbesKt.bin',
+                    '**/*.kotlin_metadata',
+                    '**/*.kotlin_builtins',
+                    'kotlin-tooling-metadata.json',
+                    '**/*.java',
+                    'go/**',
+                    'openp2p/**'
+            ]
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
 }
 
 dependencies {
     implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
-    implementation 'androidx.core:core-ktx:1.3.1'
-    implementation 'androidx.appcompat:appcompat:1.2.0'
-    implementation 'com.google.android.material:material:1.2.1'
-    implementation 'androidx.annotation:annotation:1.1.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.0.1'
-    implementation 'androidx.lifecycle:lifecycle-livedata-ktx:2.2.0'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.2.0'
-    testImplementation 'junit:junit:4.+'
-    androidTestImplementation 'androidx.test.ext:junit:1.1.2'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.3.0'
-    implementation files('libs\\openp2p-sources.jar')
 }

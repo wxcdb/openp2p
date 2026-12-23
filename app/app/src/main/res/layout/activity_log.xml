@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_grouped"
+    android:orientation="vertical">
+
+    <FrameLayout style="@style/TopBar">
+        <TextView
+            android:id="@+id/backButton"
+            style="@style/TopBarAction"
+            android:layout_gravity="start|center_vertical"
+            android:text="@string/top_back" />
+
+        <TextView
+            style="@style/TopBarTitle"
+            android:text="@string/title_log" />
+
+        <TextView
+            android:id="@+id/refreshButton"
+            style="@style/TopBarAction"
+            android:layout_gravity="end|center_vertical"
+            android:text="@string/action_refresh" />
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@+id/logScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="24dp">
+
+            <LinearLayout
+                style="@style/IOSCard"
+                android:layout_marginTop="12dp">
+
+                <TextView
+                    android:id="@+id/logText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:lineSpacingExtra="3dp"
+                    android:padding="16dp"
+                    android:text="@string/log_empty"
+                    android:textColor="@color/text_primary"
+                    android:textIsSelectable="true"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/FooterText"
+                android:layout_marginTop="10dp"
+                android:text="@string/log_footer" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

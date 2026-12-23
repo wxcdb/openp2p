@@ -7,10 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 )
 
-var GNetwork *P2PNetwork
+var (
+	GNetwork            *P2PNetwork
+	androidLifecycleMtx sync.Mutex
+)
 
 func Run() {
 	rand.Seed(time.Now().UnixNano())
@@ -80,6 +84,7 @@ func Run() {
 // gomobile not support uint64 exported to java
 
 func RunAsModule(baseDir string, token string, bw int, logLevel int) *P2PNetwork {
+	androidLifecycleMtx.Lock()
 	rand.Seed(time.Now().UnixNano())
 	os.Chdir(baseDir) // for system service
 	gLog = NewLogger(baseDir, ProductName, LvINFO, 1024*1024, LogFile|LogConsole)
@@ -91,6 +96,7 @@ func RunAsModule(baseDir string, token string, bw int, logLevel int) *P2PNetwork
 		gConf.setToken(n)
 	}
 	if n <= 0 && gConf.Network.Token == 0 { // not input token
+		androidLifecycleMtx.Unlock()
 		return nil
 	}
 	// gLog.setLevel(LogLevel(logLevel))
@@ -100,12 +106,26 @@ func RunAsModule(baseDir string, token string, bw int, logLevel int) *P2PNetwork
 	gLog.i("node=%s, serverHost=%s, serverPort=%d", gConf.Network.Node, gConf.Network.ServerHost, gConf.Network.ServerPort)
 
 	P2PNetworkInstance()
-	if ok := GNetwork.Connect(30000); !ok {
+	if GNetwork != nil && GNetwork.isStopped() {
+		if err := GNetwork.startAgain(); err != nil {
+			gLog.e("P2PNetwork restart error:%s", err)
+			androidLifecycleMtx.Unlock()
+			return nil
+		}
+	}
+	net := GNetwork
+	androidLifecycleMtx.Unlock()
+	if net == nil {
+		return nil
+	}
+	// Do not hold androidLifecycleMtx while waiting for login: Stop() must be
+	// able to interrupt a slow connect immediately instead of blocking 30s.
+	if ok := net.Connect(30000); !ok {
 		gLog.e("P2PNetwork login error")
 		return nil
 	}
 	// gLog.i("waiting for connection...")
-	return GNetwork
+	return net
 }
 
 func RunCmd(cmd string) {
@@ -144,5 +164,9 @@ func SetToken(token string) {
 }
 
 func Stop() {
-	os.Exit(0)
+	androidLifecycleMtx.Lock()
+	defer androidLifecycleMtx.Unlock()
+	if GNetwork != nil {
+		GNetwork.stopAndroid()
+	}
 }

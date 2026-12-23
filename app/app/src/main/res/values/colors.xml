@@ -1,10 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="bg_grouped">#F2F2F7</color>
+    <color name="card">#FFFFFF</color>
+    <color name="text_primary">#000000</color>
+    <color name="text_secondary">#6D6D72</color>
+    <color name="text_tertiary">#C7C7CC</color>
+    <color name="separator">#E5E5EA</color>
+    <color name="accent">#007AFF</color>
+    <color name="accent_pressed">#0060DF</color>
+    <color name="red">#FF3B30</color>
+    <color name="red_pressed">#D70015</color>
+    <color name="green">#34C759</color>
+    <color name="orange">#FF9500</color>
+    <color name="gray">#8E8E93</color>
+    <color name="fill">#E9E9EE</color>
+    <color name="fill_pressed">#DDDDE2</color>
+    <color name="button_disabled">#C7C7CC</color>
+    <color name="blue_soft">#E5F1FF</color>
+    <color name="green_soft">#E7F8EC</color>
+    <color name="orange_soft">#FFF2E0</color>
+    <color name="gray_soft">#EFEFF4</color>
+    <color name="tab_bar">#F9F9F9</color>
+    <color name="tab_inactive">#8E8E93</color>
+    <color name="white">#FFFFFF</color>
+    <color name="segment_selected">#FFFFFF</color>
 </resources>

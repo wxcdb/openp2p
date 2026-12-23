@@ -203,8 +203,9 @@ func (c *Config) retryAllMemApp() {
 		if app.config.SrcPort != 0 {
 			return true
 		}
-		if app.tunnelNum != int(gConf.sdwan.TunnelNum) {
-			gLog.d("memapp %s tunnelNum changed from %d to %d, delete it and not retry", app.config.LogPeerNode(), app.tunnelNum, gConf.sdwan.TunnelNum)
+		wantTunnelNum := appTunnelNum(app.config)
+		if app.tunnelNum != wantTunnelNum {
+			gLog.d("memapp %s tunnelNum changed from %d to %d, delete it and retry", app.config.LogPeerNode(), app.tunnelNum, wantTunnelNum)
 			GNetwork.DeleteApp(app.config)
 			return true
 		}

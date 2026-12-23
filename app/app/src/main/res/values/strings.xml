@@ -1,43 +1,127 @@
 <resources>
     <string name="app_name">OpenP2P</string>
-    <!-- Strings related to login -->
-    <string name="prompt_email">Email</string>
-    <string name="prompt_password">Password</string>
-    <string name="action_sign_in">登录</string>
-    <string name="action_sign_in_short">Sign in</string>
-    <string name="welcome">"Welcome !"</string>
-    <string name="invalid_username">Not a valid username</string>
-    <string name="invalid_password">Token可以在 https://console.openp2p.cn/profile 获得</string>
-    <string name="login_failed">"Login failed"</string>
-    <string name="phone_setting">"安卓系统默认设置的”杀后台进程“会导致 OpenP2P 在后台运行一会后，被系统杀死进程，导致您的体验受到影响。您可以通过以下方式修改几个设置，解决此问题：
-华为鸿蒙：
-    1. 允许应用后台运行：进入设置 → 搜索进入 应用启动管理 → 关闭 OpenP2P 的 自动管理 开关 → 在弹框中勾选 允许后台活动 
-    2. 避免应用被电池优化程序清理：进入设置 → 搜索进入电池优化 → 不允许 →选择所有应用 → 找到无法后台运行的应用 → 设置为不允许
-    3. 关闭省电模式：进入设置 → 电池 → 关闭 省电模式 开关
-    4. 保持设备网络连接：进入设置  → 电池 → 更多电池设置 → 开启 休眠时始终保持网络连接 开关。
-    5. 给后台运行的应用加锁：打开应用后 → 进入多任务界面 → 下拉选中的卡片进行加锁 → 然后点击清理图标清理其他不经常使用的应用
-    6. 设置开发人员选项中相关开关：进入设置 → 搜索进入 开发人员选项 → 找到 不保留活动 开关后关闭 → 并在 后台进程限制 选择 标准限制
-    
-华为手机：
-    进入”设置“，搜索并进入“电池优化“界面，选中 OpenP2P 程序，不允许系统对其进行电池优化；
-    进入”设置“，进入”应用管理“界面，选中 OpenP2P 程序，点击”耗电情况“，开启”允许后台活动“即可；
 
-小米手机：
-    进入”设置“，进入”更多应用“界面，选中 OpenP2P 程序，点击”省电策略“，设置为”无限制“；
-    进入”设置“，进入”特色功能“界面，选中”游戏加速“，将其关闭即可；
+    <!-- Main -->
+    <string name="group_status">连接状态</string>
+    <string name="label_status">当前状态</string>
+    <string name="label_device_node">本机节点</string>
+    <string name="label_network">SD-WAN 网络</string>
+    <string name="label_gateway">网关地址</string>
+    <string name="label_node_count">在线节点</string>
+    <string name="tab_connect">连接</string>
+    <string name="tab_nodes">节点</string>
+    <string name="tab_settings">设置</string>
+    <string name="title_nodes">SD-WAN 节点</string>
+        <string name="group_node_list">节点列表</string>
+    <string name="nodes_header_with_count">节点列表（%1$d）</string>
+    <string name="group_network_status">网络状态</string>
+    <string name="label_network_mode">组网模式</string>
+    <string name="label_central_node">中心节点</string>
+    <string name="label_tunnel_count">隧道数</string>
+    <string name="label_mtu">MTU</string>
+    <string name="mode_fullmesh">全互联（Full Mesh）</string>
+    <string name="mode_central">中心节点模式</string>
+    <string name="tunnel_count_value">%1$d 条</string>
+    <string name="node_tag_local">本机</string>
+    <string name="node_tag_direct">直连</string>
+    <string name="node_tag_relay">中转</string>
+    <string name="node_status_local">本机 · 当前设备</string>
+    <string name="node_status_online">在线</string>
+    <string name="node_status_connecting">连接中…</string>
+    <string name="node_status_offline">未连接</string>
+    <string name="node_ip_format">虚拟 IP %1$s</string>
+    <string name="node_latency_format"> · 延迟 %1$d ms</string>
+    <string name="node_relay_format">经 %1$s 中转</string>
+    <string name="node_error_prefix">未连通 · %1$s</string>
+    <string name="node_link_ipv4">IPv4 直连</string>
+    <string name="node_link_ipv6">IPv6 直连</string>
+    <string name="node_link_intranet">局域网直连</string>
+    <string name="node_link_udppunch">UDP 打洞</string>
+    <string name="node_link_tcppunch">TCP 打洞</string>
+    <string name="title_settings">设置</string>
+    <string name="group_appearance">外观</string>
+    <string name="appearance_theme">主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="appearance_font_size">字体大小</string>
+    <string name="font_small">小</string>
+    <string name="font_normal">标准</string>
+    <string name="font_large">大</string>
+    <string name="font_xlarge">超大</string>
+    <string name="appearance_preview">预览：OpenP2P 内网穿透与 SD-WAN</string>
+    <string name="appearance_footer">主题与字体大小设置会立即生效，并应用到整个应用。</string>
+    <string name="group_general">通用</string>
+    <string name="value_none">—</string>
+    <string name="status_disconnected">未连接</string>
+    <string name="status_connecting">正在连接…</string>
+    <string name="status_connected">已连接</string>
+    <string name="status_error">连接失败</string>
 
-OPPO手机：
-进入”设置“，进入”应用管理“界面，选中 OpenP2P 程序，点击”耗电保护“，关闭所有设置项即可；
+    <string name="group_token">账户令牌</string>
+    <string name="token_label">Token</string>
+    <string name="token_hint">请输入控制台 Token</string>
+    <string name="token_footer">Token 可在 console.openp2p.cn/profile 获取，仅保存在本机。</string>
+    <string name="token_invalid">请输入有效的 Token（纯数字）</string>
+    <string name="btn_connect">连接</string>
+    <string name="btn_connecting">正在连接…</string>
+    <string name="btn_disconnect">断开连接</string>
+    <string name="footer_disclaimer">连接时会通过系统 VPN 接口转发 SD-WAN 流量。</string>
 
-VIVO手机：
-进入”设置“，进入”电池“界面，点击”后台高耗电“，将 OpenP2P 设为允许高耗电时继续运行即可；
+    <string name="group_settings">设置</string>
+    <string name="row_console">控制台与 Token</string>
+    <string name="row_background">后台保活设置</string>
+    <string name="row_log">运行日志</string>
+    <string name="row_about">关于 OpenP2P</string>
+    <string name="version_prefix">版本</string>
 
-魅族手机：
-进入”设置“，进入”应用管理“界面，选中 OpenP2P 程序，点击”权限管理“，点击”后台管理“，选择”允许后台运行“即可；
+    <string name="group_nodes">SD-WAN 节点</string>
+    <string name="nodes_empty">加入 SD-WAN 网络后在此显示节点</string>
+    <string name="node_resource_prefix">可访问网段：</string>
 
-一加手机：
-进入”设置“，进入”电池“界面，点击”电池优化“，将 OpenP2P 设为”不优化“即可；
+    <string name="dialog_disconnect_title">断开连接</string>
+    <string name="dialog_disconnect_message">断开连接后 SD-WAN 网络会立即中断。</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_disconnect">断开</string>
+    <string name="about_message">OpenP2P Android 客户端\n版本 %1$s\n\n开源项目：github.com/openp2p-cn/openp2p</string>
 
-三星手机：
-进入”智能管理器“，进入”应用程序管理“界面，点击”管理自动运行“，将 OpenP2P 设为”允许后台运行“即可；"</string>
+    <string name="toast_no_browser">未找到可用的浏览器</string>
+    <string name="toast_no_settings">当前设备不支持打开该设置页</string>
+
+    <!-- Background keep-alive page -->
+    <string name="title_background">后台保活</string>
+    <string name="top_back">‹ 返回</string>
+        <string name="group_system_settings">系统设置</string>
+    <string name="row_battery_title">电池优化</string>
+    <string name="row_battery_sub">将 OpenP2P 设为“不优化”</string>
+    <string name="row_app_title">应用详情</string>
+    <string name="row_app_sub">省电策略与后台运行权限</string>
+    <string name="group_common_tips">通用建议</string>
+    <string name="common_tips">• 允许应用后台运行\n• 关闭省电模式\n• 在多任务界面为 OpenP2P 加锁\n• 休眠时保持网络连接</string>
+
+    <string name="group_brand_huawei">华为 / 荣耀</string>
+    <string name="brand_huawei">华为鸿蒙：\n1. 允许应用后台运行：进入设置 → 搜索进入“应用启动管理” → 关闭 OpenP2P 的“自动管理”开关 → 在弹框中勾选“允许后台活动”。\n2. 避免被电池优化清理：进入设置 → 搜索进入“电池优化” → 不允许 → 选择所有应用 → 找到 OpenP2P → 设置为“不允许”。\n3. 关闭省电模式：进入设置 → 电池 → 关闭“省电模式”。\n4. 保持网络连接：进入设置 → 电池 → 更多电池设置 → 开启“休眠时始终保持网络连接”。\n5. 给后台应用加锁：进入多任务界面 → 下拉 OpenP2P 卡片加锁。\n6. 开发人员选项：关闭“不保留活动”，并将“后台进程限制”设为“标准限制”。\n\n华为手机：\n• 设置 → 电池优化 → 选中 OpenP2P → 不允许优化。\n• 设置 → 应用管理 → OpenP2P → 耗电情况 → 开启“允许后台活动”。</string>
+
+    <string name="group_brand_xiaomi">小米 / Redmi</string>
+    <string name="brand_xiaomi">• 设置 → 更多应用 → OpenP2P → 省电策略 → 设置为“无限制”。\n• 设置 → 特色功能 → 游戏加速 → 将其关闭。</string>
+
+    <string name="group_brand_oppo">OPPO / 一加 / 真我</string>
+    <string name="brand_oppo">OPPO：\n设置 → 应用管理 → OpenP2P → 耗电保护 → 关闭所有设置项。\n\n一加：\n设置 → 电池 → 电池优化 → 将 OpenP2P 设为“不优化”。</string>
+
+    <string name="group_brand_vivo">vivo / iQOO</string>
+    <string name="brand_vivo">设置 → 电池 → 后台高耗电 → 将 OpenP2P 设为“允许高耗电时继续运行”。</string>
+
+    <string name="group_brand_samsung">三星</string>
+    <string name="brand_samsung">智能管理器 → 应用程序管理 → 管理自动运行 → 将 OpenP2P 设为“允许后台运行”。</string>
+
+    <string name="group_brand_meizu">魅族</string>
+    <string name="brand_meizu">设置 → 应用管理 → OpenP2P → 权限管理 → 后台管理 → 选择“允许后台运行”。</string>
+
+    <string name="background_footer">完成以上设置后，可返回 OpenP2P 重新连接。不同系统版本的菜单名称可能略有差异。</string>
+
+    <!-- Log page -->
+    <string name="title_log">运行日志</string>
+    <string name="action_refresh">刷新</string>
+    <string name="log_empty">暂无日志</string>
+    <string name="log_footer">日志文件：Android/data/cn.openp2p/files/log/app.log</string>
 </resources>

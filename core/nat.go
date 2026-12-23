@@ -74,6 +74,9 @@ func natDetectUDP(serverHost string, serverPort int, localPort int) (publicIP st
 
 	// The connection can write data to the desired address.
 	msg, err := newMessage(MsgNATDetect, MsgNAT, nil)
+	if err != nil {
+		return "", 0, err
+	}
 	_, err = conn.WriteTo(msg, dst)
 	if err != nil {
 		return "", 0, err
@@ -89,8 +92,13 @@ func natDetectUDP(serverHost string, serverPort int, localPort int) (publicIP st
 		gLog.e("NAT detect error:%s", err)
 		return "", 0, err
 	}
+	if nRead < openP2PHeaderSize {
+		return "", 0, fmt.Errorf("NAT detect response too short: %d", nRead)
+	}
 	natRsp := NatDetectRsp{}
-	json.Unmarshal(buffer[openP2PHeaderSize:nRead], &natRsp)
+	if err = json.Unmarshal(buffer[openP2PHeaderSize:nRead], &natRsp); err != nil {
+		return "", 0, err
+	}
 
 	return natRsp.IP, natRsp.Port, nil
 }
@@ -163,12 +171,13 @@ func publicIPTest(publicIP string, echoPort int) (hasPublicIP int, hasUPNPorNATP
 			continue
 		}
 		buf := make([]byte, 1600)
-
-		// wait for echo testing
 		echoConn.SetReadDeadline(time.Now().Add(PublicIPEchoTimeout))
 		nRead, _, err := echoConn.ReadFromUDP(buf)
 		if err != nil {
 			gLog.d("publicIPTest echoConn read timeout:%s", err)
+			continue
+		}
+		if nRead < openP2PHeaderSize {
 			continue
 		}
 		natRsp := NatDetectRsp{}

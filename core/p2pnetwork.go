@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -53,6 +54,7 @@ type P2PNetwork struct {
 	conn          *websocket.Conn
 	online        bool
 	running       bool
+	stopped       int32
 	restartCh     chan bool
 	wgReconnect   sync.WaitGroup
 	writeMtx      sync.Mutex
@@ -80,6 +82,134 @@ type P2PNetwork struct {
 type msgCtx struct {
 	data []byte
 	ts   time.Time
+}
+
+func (pn *P2PNetwork) isStopped() bool {
+	return atomic.LoadInt32(&pn.stopped) != 0
+}
+
+func (pn *P2PNetwork) stopAndroid() {
+	if !atomic.CompareAndSwapInt32(&pn.stopped, 0, 1) {
+		return
+	}
+	gLog.i("P2PNetwork stop requested")
+	pn.running = false
+	pn.online = false
+	pn.hbTime = time.Time{}
+
+	// Close the server connection and wait for read/control loops to exit
+	// before tearing down apps/SD-WAN, avoiding concurrent handleSDWAN / init.
+	if pn.conn != nil {
+		pn.conn.Close()
+	}
+	done := make(chan struct{})
+	go func() {
+		pn.wgReconnect.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		gLog.e("stopAndroid wait reconnect goroutines timeout")
+	}
+
+	pn.apps.Range(func(id, i interface{}) bool {
+		if app, ok := i.(*p2pApp); ok {
+			app.running = false
+			if app.listener != nil {
+				app.listener.Close()
+			}
+			if app.listenerUDP != nil {
+				app.listenerUDP.Close()
+			}
+			closeOverlayConns(app.id)
+		}
+		pn.apps.Delete(id)
+		return true
+	})
+	pn.allTunnels.Range(func(id, i interface{}) bool {
+		if t, ok := i.(*P2PTunnel); ok {
+			t.setRun(false)
+			if t.conn != nil {
+				t.conn.Close()
+			}
+		}
+		pn.allTunnels.Delete(id)
+		return true
+	})
+	if pn.sdwan != nil {
+		pn.sdwan.stopAndroid()
+	}
+	if runtime.GOOS == "android" {
+		androidSetPreConfig("")
+	}
+	if v4l != nil {
+		v4l.stop()
+	}
+	// Drop messages left over from the previous connection/session.
+	for {
+		select {
+		case <-pn.nodeData:
+		default:
+			goto nodeDataDrained
+		}
+	}
+nodeDataDrained:
+	for {
+		select {
+		case <-pn.tunnelCloseCh:
+		default:
+			goto tunnelCloseDrained
+		}
+	}
+tunnelCloseDrained:
+	gLog.i("P2PNetwork stopped")
+}
+
+func (pn *P2PNetwork) startAgain() error {
+	gLog.i("P2PNetwork restart after stop")
+	atomic.StoreInt32(&pn.stopped, 0)
+	pn.hbTime = time.Time{}
+	pn.online = false
+	pn.running = true
+	pn.initTime = time.Now()
+	for {
+		select {
+		case <-pn.restartCh:
+		default:
+			goto drained
+		}
+	}
+drained:
+	pn.msgMap.Range(func(key, value interface{}) bool {
+		if key != uint64(0) {
+			pn.msgMap.Delete(key)
+		}
+		return true
+	})
+	pn.msgMap.Store(uint64(0), make(chan msgCtx, MsgQueueSize))
+	for {
+		select {
+		case <-pn.nodeData:
+		default:
+			goto nodeDrained
+		}
+	}
+nodeDrained:
+	for {
+		select {
+		case <-pn.tunnelCloseCh:
+		default:
+			goto tunnelDrained
+		}
+	}
+tunnelDrained:
+	if err := pn.init(); err != nil {
+		atomic.StoreInt32(&pn.stopped, 1)
+		pn.running = false
+		return err
+	}
+	return nil
 }
 
 func P2PNetworkInstance() {
@@ -114,6 +244,9 @@ func P2PNetworkInstance() {
 			go func() {
 				for {
 					time.Sleep(time.Hour)
+					if GNetwork == nil || GNetwork.isStopped() {
+						continue
+					}
 					oldIPv6 := gConf.IPv6()
 					GNetwork.refreshIPv6()
 					newIPv6 := gConf.IPv6()
@@ -146,6 +279,9 @@ func (pn *P2PNetwork) keepAlive() {
 	for {
 		time.Sleep(time.Second * 10)
 
+		if pn.isStopped() {
+			continue
+		}
 		if pn.hbTime.Before(time.Now().Add(-NetworkHeartbeatTime * 3)) {
 			if pn.initTime.After(time.Now().Add(-NetworkHeartbeatTime * 3)) {
 				gLog.d("Init less than 3 mins, skipping this check")
@@ -182,6 +318,10 @@ func (pn *P2PNetwork) run() {
 			pn.write(MsgHeartbeat, 0, "")
 		case isRestartDelay := <-pn.restartCh:
 			gLog.i("got restart channel")
+			if pn.isStopped() {
+				gLog.i("ignore restart channel while stopped")
+				continue
+			}
 			// pn.sdwan.reset()
 			pn.online = false
 			waitDone := make(chan struct{})
@@ -234,6 +374,9 @@ func (pn *P2PNetwork) NotifyTunnelClose(t *P2PTunnel) bool {
 func (pn *P2PNetwork) Connect(timeout int) bool {
 	// waiting for heartbeat
 	for i := 0; i < (timeout / 1000); i++ {
+		if pn.isStopped() {
+			return false
+		}
 		if pn.hbTime.After(time.Now().Add(-NetworkHeartbeatTime)) {
 			return true
 		}
@@ -255,6 +398,7 @@ func (pn *P2PNetwork) runAll() {
 			app.config.PunchPriority = config.PunchPriority
 			app.config.UnderlayProtocol = config.UnderlayProtocol
 			app.config.RelayNode = config.RelayNode
+			app.config.ForceRelay = config.ForceRelay
 			continue
 		}
 
@@ -374,6 +518,16 @@ func (pn *P2PNetwork) addRelayTunnel(config AppConfig, excludeNodes string) (*P2
 }
 
 // use *AppConfig to save status
+func appTunnelNum(config AppConfig) int {
+	tunnelNum := 2
+	if config.SrcPort == 0 { // SD-WAN memapp follows server TunnelNum, otherwise it is deleted and rebuilt on every SDWAN refresh, reallocating relay nodes each time
+		if n := int(gConf.getSDWAN().TunnelNum); n > tunnelNum {
+			tunnelNum = n
+		}
+	}
+	return tunnelNum
+}
+
 func (pn *P2PNetwork) AddApp(config AppConfig) error {
 	config.peerToken = gConf.Network.Token
 	gLog.i("addApp %s to %s:%s:%d start", config.AppName, config.LogPeerNode(), config.DstHost, config.DstPort)
@@ -386,11 +540,12 @@ func (pn *P2PNetwork) AddApp(config AppConfig) error {
 	}
 	// check if app already exist?
 	existApp := pn.findApp(&config)
+	wantTunnelNum := appTunnelNum(config)
 	if existApp != nil {
-		if existApp.tunnelNum == int(gConf.sdwan.TunnelNum) {
+		if existApp.tunnelNum == wantTunnelNum {
 			return errors.New("P2PApp already exist")
 		} else {
-			gLog.d("app %s exist but tunnelNum changed from %d to %d, delete it and recreate", existApp.config.AppName, existApp.tunnelNum, gConf.sdwan.TunnelNum)
+			gLog.d("app %s exist but tunnelNum changed from %d to %d, delete it and recreate", existApp.config.AppName, existApp.tunnelNum, wantTunnelNum)
 			pn.DeleteApp(config)
 		}
 
@@ -408,7 +563,7 @@ func (pn *P2PNetwork) AddApp(config AppConfig) error {
 	if config.SrcPort == 0 {
 		app.id = NodeNameToID(config.PeerNode)
 	}
-	tunnelNum := 2
+	tunnelNum := wantTunnelNum
 
 	app.Init(tunnelNum)
 	if _, ok := pn.msgMap.Load(NodeNameToID(config.PeerNode)); !ok {
@@ -831,6 +986,10 @@ func (pn *P2PNetwork) init() error {
 }
 
 func (pn *P2PNetwork) handleMessage(msg []byte) {
+	if len(msg) < openP2PHeaderSize {
+		gLog.e("handleMessage too short len=%d", len(msg))
+		return
+	}
 	head := openP2PHeader{}
 	err := binary.Read(bytes.NewReader(msg[:openP2PHeaderSize]), binary.LittleEndian, &head)
 	if err != nil {
@@ -866,6 +1025,10 @@ func (pn *P2PNetwork) handleMessage(msg []byte) {
 			gLog.i("login ok. user=%s, node=%s", rsp.User, rsp.Node)
 		}
 	case MsgHeartbeat:
+		if len(msg) < openP2PHeaderSize+8 {
+			gLog.e("heartbeat message too short len=%d", len(msg))
+			return
+		}
 		gLog.dev("P2PNetwork heartbeat ok")
 		pn.hbTime = time.Now()
 		rtt := pn.hbTime.UnixNano() - pn.t1
@@ -917,6 +1080,11 @@ func (pn *P2PNetwork) readLoop() {
 
 	// 使用带超时的 goroutine 读取
 	readChan := make(chan []byte, 10)
+	conn := pn.conn
+	if conn == nil {
+		gLog.e("P2PNetwork readLoop: nil conn")
+		return
+	}
 
 	go func() {
 		for {
@@ -924,14 +1092,21 @@ func (pn *P2PNetwork) readLoop() {
 			case <-ctx.Done():
 				return
 			default:
-				pn.conn.SetReadDeadline(time.Now().Add(NetworkHeartbeatTime + 10*time.Second))
-				_, msg, err := pn.conn.ReadMessage()
+				conn.SetReadDeadline(time.Now().Add(NetworkHeartbeatTime + 10*time.Second))
+				_, msg, err := conn.ReadMessage()
 				if err != nil {
 					gLog.e("ReadMessage error:%s", err)
-					readChan <- nil
+					select {
+					case readChan <- nil:
+					case <-ctx.Done():
+					}
 					return
 				}
-				readChan <- msg
+				select {
+				case readChan <- msg:
+				case <-ctx.Done():
+					return
+				}
 			}
 		}
 	}()
@@ -1029,6 +1204,9 @@ func (pn *P2PNetwork) close(isRestartDelay bool) {
 		}
 		pn.running = false
 	}
+	if pn.isStopped() {
+		return
+	}
 	select {
 	case pn.restartCh <- isRestartDelay:
 	default:
@@ -1048,12 +1226,18 @@ func (pn *P2PNetwork) read(node string, mainType uint16, subType uint16, timeout
 		return
 	}
 	ch := i.(chan msgCtx)
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	for {
 		select {
-		case <-time.After(timeout):
+		case <-timer.C:
 			gLog.e("read msg error %d:%d timeout", mainType, subType)
 			return
 		case msg := <-ch:
+			if len(msg.data) < openP2PHeaderSize {
+				gLog.e("read msg error short data len=%d", len(msg.data))
+				continue
+			}
 			head = &openP2PHeader{}
 			err := binary.Read(bytes.NewReader(msg.data[:openP2PHeaderSize]), binary.LittleEndian, head)
 			if err != nil {
@@ -1066,11 +1250,20 @@ func (pn *P2PNetwork) read(node string, mainType uint16, subType uint16, timeout
 			}
 			if head.MainType != mainType || head.SubType != subType {
 				// gLog.d("read msg error type %d:%d expect %d:%d, requeue it", head.MainType, head.SubType, mainType, subType)
-				ch <- msg
-				time.Sleep(time.Millisecond * 50)
+				select {
+				case ch <- msg:
+					time.Sleep(time.Millisecond * 50)
+				case <-timer.C:
+					gLog.e("read msg requeue timeout %d:%d", mainType, subType)
+					return
+				}
 				continue
 			}
 			if mainType == MsgPush {
+				if len(msg.data) < openP2PHeaderSize+PushHeaderSize {
+					gLog.e("read push msg too short len=%d", len(msg.data))
+					continue
+				}
 				body = msg.data[openP2PHeaderSize+PushHeaderSize:]
 			} else {
 				body = msg.data[openP2PHeaderSize:]
@@ -1168,6 +1361,9 @@ func (pn *P2PNetwork) StartSDWAN() {
 }
 
 func (pn *P2PNetwork) ConnectNode(node string) error {
+	if pn.isStopped() {
+		return errors.New("P2PNetwork stopped")
+	}
 	if gConf.nodeID() <= NodeNameToID(node) {
 		return errors.New("only the bigger nodeid connect")
 	}

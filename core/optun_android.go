@@ -5,6 +5,7 @@
 package openp2p
 
 import (
+	"errors"
 	"time"
 )
 
@@ -15,53 +16,84 @@ const (
 	ReadTunBuffNum  = 16
 )
 
-var AndroidReadTun chan []byte // TODO: multi channel
-var AndroidWriteTun chan []byte
-
 func (t *optun) Start(localAddr string, detail *SDWANInfo) error {
-
+	t.stopCh = make(chan struct{})
 	return nil
 }
 
 func (t *optun) Read(bufs [][]byte, sizes []int, offset int) (n int, err error) {
-	bufs[0] = <-AndroidReadTun
-	sizes[0] = len(bufs[0])
-	return 1, nil
+	select {
+	case buf, ok := <-AndroidReadTun:
+		if !ok {
+			return 0, errors.New("android read tun stopped")
+		}
+		bufs[0] = buf
+		sizes[0] = len(bufs[0])
+		return 1, nil
+	case <-t.stopCh:
+		return 0, errors.New("android read tun stopped")
+	}
 }
 
 func (t *optun) Write(bufs [][]byte, offset int) (int, error) {
-	AndroidWriteTun <- bufs[0]
-	return len(bufs[0]), nil
+	select {
+	case AndroidWriteTun <- bufs[0]:
+		return len(bufs[0]), nil
+	case <-t.stopCh:
+		return 0, errors.New("android write tun stopped")
+	}
 }
 
-func AndroidRead(data []byte, len int) {
-	head := PacketHeader{}
-	parseHeader(data, &head)
-	// gLog.dev("AndroidRead tun dst ip=%s,len=%d", net.IP{byte(head.dst >> 24), byte(head.dst >> 16), byte(head.dst >> 8), byte(head.dst)}.String(), len)
-	buf := make([]byte, len)
-	copy(buf, data)
-	AndroidReadTun <- buf
+func AndroidRead(data []byte, n int) {
+	if n <= 0 || n > len(data) {
+		return
+	}
+	buf := make([]byte, n)
+	copy(buf, data[:n])
+	select {
+	case AndroidReadTun <- buf:
+	default:
+		gLog.w("AndroidReadTun queue full, drop packet len=%d", n)
+	}
 }
 
 func AndroidWrite(buf []byte, timeoutMs int) int {
+	if len(buf) == 0 || timeoutMs <= 0 {
+		return 0
+	}
 	timeout := time.Duration(timeoutMs) * time.Millisecond
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case p := <-AndroidWriteTun:
-		if len(p) > int(gConf.sdwan.Mtu) {
-			gLog.e("AndroidWrite packet too large %d", len(p))
+		if len(p) == 0 || len(p) > len(buf) {
+			gLog.e("AndroidWrite drop packet len=%d, buffer=%d", len(p), len(buf))
+			return 0
 		}
-		copy(buf, p)
-		return len(p)
-	case <-time.After(timeout):
+		if mtu := int(gConf.getSDWAN().Mtu); mtu > 0 && len(p) > mtu {
+			gLog.w("AndroidWrite packet too large %d > mtu %d", len(p), mtu)
+		}
+		n := copy(buf, p)
+		return n
+	case <-timer.C:
 		return 0
 	}
 }
 
 func GetAndroidSDWANConfig(buf []byte) int {
-	p := <-AndroidSDWANConfig
-	copy(buf, p)
-	gLog.i("AndroidSDWANConfig=%s", p)
-	return len(p)
+	if cached := androidTakeReplayConfig(); cached != "" {
+		n := copy(buf, cached)
+		gLog.i("AndroidSDWANConfig replay=%s", cached[:n])
+		return n
+	}
+	select {
+	case p := <-AndroidSDWANConfig:
+		n := copy(buf, p)
+		gLog.i("AndroidSDWANConfig=%s", p[:n])
+		return n
+	case <-time.After(500 * time.Millisecond):
+		return 0
+	}
 }
 
 func GetAndroidNodeName() string {
@@ -89,7 +121,3 @@ func delRoutesByGateway(gateway string) error {
 	return nil
 }
 
-func init() {
-	AndroidReadTun = make(chan []byte, 1000)
-	AndroidWriteTun = make(chan []byte, 1000)
-}

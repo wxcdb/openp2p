@@ -455,6 +455,7 @@ func (t *P2PTunnel) connectUnderlayTCPSymmetric() (c underlay, err error) {
 	gotCh := make(chan *underlayTCP, 1)
 	var wg sync.WaitGroup
 	var success atomic.Int32
+	var finished atomic.Int32
 	if t.config.peerNatType == NATSymmetric { // c2s
 		randPorts := rand.Perm(65532)
 		for i := 0; i < SymmetricHandshakeNum; i++ {
@@ -477,13 +478,20 @@ func (t *P2PTunnel) connectUnderlayTCPSymmetric() (c underlay, err error) {
 				_, buff, err := ul.ReadBuffer()
 				if err != nil || buff == nil {
 					gLog.d("c2s ul.ReadBuffer error:%s", err)
+					ul.Close()
 					return
 				}
 				req := P2PHandshakeReq{}
 				if err = json.Unmarshal(buff, &req); err != nil {
+					ul.Close()
 					return
 				}
 				if req.ID != t.id {
+					ul.Close()
+					return
+				}
+				if !finished.CompareAndSwap(0, 1) {
+					ul.Close()
 					return
 				}
 				gLog.i("handshakeS2C TCP ok. cost %dms", time.Since(startTime)/time.Millisecond)
@@ -506,13 +514,16 @@ func (t *P2PTunnel) connectUnderlayTCPSymmetric() (c underlay, err error) {
 				_, buff, err := ul.ReadBuffer()
 				if err != nil || buff == nil {
 					gLog.d("s2c ul.ReadBuffer error:%s", err)
+					ul.Close()
 					return
 				}
 				req := P2PHandshakeReq{}
 				if err = json.Unmarshal(buff, &req); err != nil {
+					ul.Close()
 					return
 				}
 				if req.ID != t.id {
+					ul.Close()
 					return
 				}
 				err = ul.WriteMessage(MsgP2P, MsgPunchHandshakeAck, P2PHandshakeReq{ID: t.id})
@@ -520,16 +531,26 @@ func (t *P2PTunnel) connectUnderlayTCPSymmetric() (c underlay, err error) {
 					ul.Close()
 					return
 				}
-				if success.CompareAndSwap(0, 1) {
-					gotCh <- ul
-					close(gotCh)
+				if !success.CompareAndSwap(0, 1) {
+					ul.Close()
+					return
 				}
+				if !finished.CompareAndSwap(0, 1) {
+					ul.Close()
+					return
+				}
+				gotCh <- ul
+				close(gotCh)
 			}()
 		}
 	}
 	select {
 	case <-time.After(HandshakeTimeout):
-		return nil, fmt.Errorf("wait tcp handshake timeout")
+		if finished.CompareAndSwap(0, 1) {
+			return nil, fmt.Errorf("wait tcp handshake timeout")
+		}
+		ul := <-gotCh
+		return ul, nil
 	case ul := <-gotCh:
 		return ul, nil
 	}
@@ -625,7 +646,7 @@ func (t *P2PTunnel) readLoop() {
 			t.hbMtx.Lock()
 			t.hbTime = time.Now()
 			t.hbMtx.Unlock()
-			if head.DataLen >= 8 {
+			if len(body) >= 8 {
 				memAppPeerID := binary.LittleEndian.Uint64(body[:8])
 				existApp, appok := GNetwork.apps.Load(memAppPeerID)
 				if appok {
@@ -660,7 +681,16 @@ func (t *P2PTunnel) readLoop() {
 			payload := body[overlayHeaderSize:]
 			var err error
 			if overlayConn.app.key != 0 {
-				payload, _ = decryptBytes(overlayConn.app.appKeyBytes, decryptData, body[overlayHeaderSize:], int(head.DataLen-uint32(overlayHeaderSize)))
+				dataLen := int(head.DataLen) - overlayHeaderSize
+				if dataLen <= 0 || dataLen > len(body)-overlayHeaderSize {
+					gLog.w("%d invalid overlay data len=%d body=%d", t.id, dataLen, len(body))
+					continue
+				}
+				payload, err = decryptBytes(overlayConn.app.appKeyBytes, decryptData, body[overlayHeaderSize:], dataLen)
+				if err != nil {
+					gLog.e("%d decrypt overlay data error:%s", t.id, err)
+					continue
+				}
 			}
 			_, err = overlayConn.Write(payload)
 			if err != nil {
@@ -721,11 +751,15 @@ func (t *P2PTunnel) readLoop() {
 			// targetApp := GNetwork.GetAPPByID(req.AppID)
 			t.handleOverlayConnectReq(body, err)
 		case MsgOverlayConnectRsp:
+			if len(body) < 8 {
+				gLog.w("MsgOverlayConnectRsp too short len=%d", len(body))
+				continue
+			}
 			appID := binary.LittleEndian.Uint64(body[:8])
 			i, ok := GNetwork.apps.Load(appID)
 			if !ok {
 				gLog.e("MsgOverlayConnectRsp app not found %d", appID)
-				return
+				continue
 			}
 			app := i.(*p2pApp)
 			// ndmp := NodeDataMPHeader{fromNodeID: gConf.Network.nodeID, seq: seq}
@@ -878,6 +912,10 @@ func (t *P2PTunnel) handleNodeData(head *openP2PHeader, body []byte, isRelay boo
 	// 	gLog.d("read icmp %d", time.Now().Unix())
 	// }
 	if isRelay {
+		if len(body) < 8 {
+			gLog.w("%d relay node data too short len=%d", t.id, len(body))
+			return
+		}
 		// fromPeerID := binary.LittleEndian.Uint64(body[:8]) // unused
 		ch <- body[8:] // TODO: cache peerNodeID; encrypt/decrypt
 	} else {
@@ -887,7 +925,7 @@ func (t *P2PTunnel) handleNodeData(head *openP2PHeader, body []byte, isRelay boo
 
 func (t *P2PTunnel) handleNodeDataMP(head *openP2PHeader, body []byte) {
 	gLog.dev("%s tid:%d tunnel read node data mp bodylen=%d", t.config.LogPeerNode(), t.id, head.DataLen) // Debug
-	if head.DataLen < 16 {
+	if head.DataLen < 16 || len(body) < 16 {
 		return
 	}
 
@@ -909,6 +947,9 @@ func (t *P2PTunnel) handleNodeDataMPAck(head *openP2PHeader, body []byte) {
 }
 
 func (t *P2PTunnel) asyncWriteNodeData(id uint64, seq uint64, IPPacket []byte, relayHead []byte) {
+	if len(IPPacket) < 20 {
+		return
+	}
 	all := new(bytes.Buffer)
 	if relayHead != nil {
 		all.Write(encodeHeader(MsgP2P, MsgRelayData, uint32(openP2PHeaderSize+len(relayHead)+16+len(IPPacket))))

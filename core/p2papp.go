@@ -7,8 +7,6 @@ import (
 	"math"
 	"math/rand"
 	"net"
-	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,7 +76,7 @@ type p2pApp struct {
 
 
 func (app *p2pApp) Tunnel(idx int) *P2PTunnel {
-	if idx > app.tunnelNum-1 {
+	if idx < 0 || idx >= app.tunnelNum {
 		return nil
 	}
 	app.tunnelMtx.Lock()
@@ -97,20 +95,26 @@ func (app *p2pApp) SetTunnel(t *P2PTunnel, idx int) {
 }
 
 func (app *p2pApp) ConnectTime() time.Time {
-	if app.allTunnels[0] != nil {
+	if app.Tunnel(0) != nil {
 		return app.config.connectTime
 	}
 	return app.connectTime
 }
 
 func (app *p2pApp) RetryTime() time.Time {
-	if app.allTunnels[0] != nil {
+	if app.Tunnel(0) != nil {
 		return app.config.retryTime
+	}
+	if app.relayIdxStart < 0 || app.relayIdxStart >= len(app.retryTime) {
+		return time.Time{}
 	}
 	return app.retryTime[app.relayIdxStart]
 }
 
 func (app *p2pApp) Init(tunnelNum int) {
+	if tunnelNum < 2 {
+		tunnelNum = 2
+	}
 	app.tunnelNum = tunnelNum
 	app.allTunnels = make([]*P2PTunnel, tunnelNum)
 	app.retryNum = make([]int, tunnelNum)
@@ -447,24 +451,19 @@ func (app *p2pApp) SetRelayTunnelID(rtid uint64, idx int) {
 }
 
 func (app *p2pApp) IsActive() bool {
-	if t, _ := app.AvailableTunnel(); t == nil {
-		// gLog.d("isActive app.tunnel==nil")
-		return false
+	// direct mode: app heartbeat equals tunnel heartbeat
+	if t := app.Tunnel(0); t != nil {
+		return t.isActive()
 	}
-	if app.Tunnel(0) != nil { // direct mode app heartbeat equals to tunnel heartbeat
-		return app.Tunnel(0).isActive()
-	}
-	// relay mode calc app heartbeat
+	// relay mode: check all relay tunnel heartbeat slots
 	app.hbMtx.Lock()
 	defer app.hbMtx.Unlock()
-	if app.Tunnel(1) != nil {
-		return time.Now().Before(app.hbTime[1].Add(TunnelHeartbeatTime * 2))
+	for i := app.relayIdxStart; i < app.tunnelNum && i < len(app.hbTime); i++ {
+		if app.Tunnel(i) != nil && time.Now().Before(app.hbTime[i].Add(TunnelHeartbeatTime*2)) {
+			return true
+		}
 	}
-	res := time.Now().Before(app.hbTime[2].Add(TunnelHeartbeatTime * 2))
-	// if !res {
-	// 	gLog.d("%d app isActive false. peer=%s", app.id, app.config.PeerNode)
-	// }
-	return res
+	return false
 }
 
 // only for relay tunnel heartbeat update
@@ -604,19 +603,29 @@ func (app *p2pApp) listenUDP() error {
 			dupData := bytes.Buffer{} // should uses memory pool
 			dupData.Write(buffer[:len+PaddingSize])
 			// load from app.overlayConns by remoteAddr error, new udp connection
-			remoteIP := strings.Split(remoteAddr.String(), ":")[0]
-			port, _ := strconv.Atoi(strings.Split(remoteAddr.String(), ":")[1])
-			a := net.ParseIP(remoteIP)
-			udpID[0] = a[0]
-			udpID[1] = a[1]
-			udpID[2] = a[2]
-			udpID[3] = a[3]
-			udpID[4] = byte(port)
-			udpID[5] = byte(port >> 8)
+			udpAddr, ok := remoteAddr.(*net.UDPAddr)
+			if !ok || udpAddr.IP == nil {
+				continue
+			}
+			ip4 := udpAddr.IP.To4()
+			if ip4 == nil {
+				gLog.w("appid:%d udp overlay only support ipv4 remote:%s", app.id, remoteAddr.String())
+				continue
+			}
+			for i := 0; i < 4; i++ {
+				udpID[i] = ip4[i]
+			}
+			udpID[4] = byte(udpAddr.Port)
+			udpID[5] = byte(udpAddr.Port >> 8)
+			udpID[6] = 0
+			udpID[7] = 0
 			id := binary.LittleEndian.Uint64(udpID) // convert remoteIP:port to uint64
-			s, ok := overlayConns.Load(id)
-			if !ok {
-				oConn := overlayConn{
+			var oc *overlayConn
+			if s, ok := overlayConns.Load(id); ok {
+				oc, _ = s.(*overlayConn)
+			}
+			if oc == nil {
+				oConn := &overlayConn{
 					app:        app,
 					connUDP:    app.listenerUDP,
 					remoteAddr: remoteAddr,
@@ -625,7 +634,7 @@ func (app *p2pApp) listenUDP() error {
 					isClient:   true,
 					running:    true,
 				}
-				overlayConns.Store(oConn.id, &oConn)
+				overlayConns.Store(oConn.id, oConn)
 				gLog.d("appid:%d Accept UDP overlayID:%d", app.id, oConn.id)
 				// tell peer connect
 				req := OverlayConnectReq{ID: oConn.id,
@@ -644,15 +653,13 @@ func (app *p2pApp) listenUDP() error {
 					gLog.w("appid:%d read MsgOverlayConnectRsp error", app.id)
 				}
 				go oConn.run()
-				oConn.udpData <- dupData.Bytes()
+				oc = oConn
 			}
-
-			// load from overlayConns by remoteAddr ok, write relay data
-			overlayConn, ok := s.(*overlayConn)
-			if !ok {
-				continue
+			select {
+			case oc.udpData <- dupData.Bytes():
+			default:
+				gLog.w("appid:%d udp overlay queue full, drop packet", app.id)
 			}
-			overlayConn.udpData <- dupData.Bytes()
 		}
 	}
 	return nil
@@ -797,7 +804,9 @@ func (app *p2pApp) isReliable() bool {
 }
 
 func (app *p2pApp) AvailableTunnel() (*P2PTunnel, int) {
-	for i := 0; i < app.tunnelNum; i++ {
+	app.tunnelMtx.Lock()
+	defer app.tunnelMtx.Unlock()
+	for i := 0; i < len(app.allTunnels); i++ {
 		if app.allTunnels[i] != nil {
 			return app.allTunnels[i], i
 		}
@@ -855,9 +864,11 @@ func (app *p2pApp) StoreMessage(head *openP2PHeader, body []byte) {
 }
 
 func (app *p2pApp) ReadMessage(mainType uint16, subType uint16, timeout time.Duration) (head *openP2PHeader, body []byte) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	for {
 		select {
-		case <-time.After(timeout):
+		case <-timer.C:
 			gLog.e("appid:%d app.ReadMessage error %d:%d timeout", app.id, mainType, subType)
 			return
 		case msg := <-app.msgChan:
@@ -867,8 +878,17 @@ func (app *p2pApp) ReadMessage(mainType uint16, subType uint16, timeout time.Dur
 			}
 			if msg.head.MainType != mainType || msg.head.SubType != subType {
 				gLog.d("appid:%d app.ReadMessage error type %d:%d, requeue it", app.id, msg.head.MainType, msg.head.SubType)
-				app.msgChan <- msg
-				time.Sleep(time.Second)
+				select {
+				case app.msgChan <- msg:
+					time.Sleep(time.Millisecond * 50)
+				case <-timer.C:
+					gLog.e("appid:%d app.ReadMessage requeue timeout %d:%d", app.id, mainType, subType)
+					return
+				}
+				continue
+			}
+			if len(msg.body) < 8 {
+				gLog.w("appid:%d app.ReadMessage short body len=%d", app.id, len(msg.body))
 				continue
 			}
 			head = msg.head

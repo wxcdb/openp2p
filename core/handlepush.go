@@ -18,6 +18,9 @@ import (
 )
 
 func handlePush(subType uint16, msg []byte) error {
+	if len(msg) < openP2PHeaderSize+PushHeaderSize {
+		return ErrMsgFormat
+	}
 	pushHead := PushHeader{}
 	err := binary.Read(bytes.NewReader(msg[openP2PHeaderSize:openP2PHeaderSize+PushHeaderSize]), binary.LittleEndian, &pushHead)
 	if err != nil {
@@ -70,7 +73,12 @@ func handlePush(subType uint16, msg []byte) error {
 			return err
 		}
 		gLog.d("handle MsgPushServerSideSaveMemApp:%s", prettyJson(req))
-		if req.RelayIndex > uint32(gConf.sdwan.TunnelNum-1) {
+		sdwan := gConf.getSDWAN()
+		tunnelNum := int(sdwan.TunnelNum)
+		if tunnelNum < 2 {
+			tunnelNum = 2
+		}
+		if req.RelayIndex >= uint32(tunnelNum) {
 			return errors.New("wrong relay index")
 		}
 		var existTunnel *P2PTunnel
@@ -100,12 +108,17 @@ func handlePush(subType uint16, msg []byte) error {
 			}
 		}
 		if app != nil {
+			if int(req.RelayIndex) >= app.tunnelNum {
+				return errors.New("wrong relay index for app")
+			}
 			app.config.AppName = fmt.Sprintf("%d", peerID)
 			app.id = req.AppID
 			app.key = req.AppKey
 			app.PreCalcKeyBytes()
 			app.relayMode[req.RelayIndex] = req.RelayMode
+			app.hbMtx.Lock()
 			app.hbTime[req.RelayIndex] = time.Now()
+			app.hbMtx.Unlock()
 			app.SetTunnel(existTunnel, int(req.RelayIndex))
 			if req.RelayTunnelID != 0 {
 				app.SetRelayTunnelID(req.RelayTunnelID, int(req.RelayIndex)) // direct tunnel rtid=0, no need set rtid
@@ -130,8 +143,13 @@ func handlePush(subType uint16, msg []byte) error {
 				tunnelNum = int(req.TunnelNum)
 			}
 			app.Init(tunnelNum)
+			if int(req.RelayIndex) >= app.tunnelNum {
+				return errors.New("wrong relay index for new app")
+			}
 			app.relayMode[req.RelayIndex] = req.RelayMode
+			app.hbMtx.Lock()
 			app.hbTime[req.RelayIndex] = time.Now()
+			app.hbMtx.Unlock()
 			app.SetTunnel(existTunnel, int(req.RelayIndex))
 			if req.RelayTunnelID != 0 {
 				app.SetRelayTunnelID(req.RelayTunnelID, int(req.RelayIndex))
@@ -185,10 +203,13 @@ func handlePush(subType uint16, msg []byte) error {
 		if req.PublicIPPort != 0 {
 			gConf.Network.PublicIPPort = req.PublicIPPort
 		}
-		gConf.Forcev6 = (req.Forcev6 != 0)
+		gConf.setForcev6(req.Forcev6 != 0)
 		gLog.i("set forcev6 to %v", gConf.Forcev6)
 		gConf.save()
-		os.Exit(0)
+		if !isAndroid() {
+			os.Exit(0)
+		}
+		gLog.i("edit node saved, take effect on next restart on Android")
 	case MsgPushSwitchApp:
 		gLog.i("MsgPushSwitchApp")
 		app := AppInfo{}
@@ -229,7 +250,11 @@ func handlePush(subType uint16, msg []byte) error {
 			return ErrMsgChannelNotFound
 		}
 		ch := i.(chan msgCtx)
-		ch <- msgCtx{data: msg, ts: time.Now()}
+		select {
+		case ch <- msgCtx{data: msg, ts: time.Now()}:
+		default:
+			gLog.w("push msg queue full, drop from=%d type=%d", pushHead.From, subType)
+		}
 	}
 	return err
 }

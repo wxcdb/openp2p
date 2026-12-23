@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"reflect"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
-	"time"
 )
 
 type PacketHeader struct {
@@ -29,10 +28,17 @@ func parseHeader(b []byte, h *PacketHeader) error {
 	h.protocol = byte(b[9])
 	if h.version == 4 {
 		h.dst = binary.BigEndian.Uint32(b[16:20])
-	} else if h.version != 6 {
+	} else if h.version == 6 {
+		if len(b) < 40 {
+			return fmt.Errorf("small ipv6 packet")
+		}
+	} else {
 		return fmt.Errorf("unknown version in ip header:%d", h.version)
 	}
 	if h.protocol == 6 || h.protocol == 17 { // TCP or UDP
+		if len(b) < 24 {
+			return fmt.Errorf("small transport packet")
+		}
 		h.port = binary.BigEndian.Uint16(b[22:24])
 	}
 	return nil
@@ -51,6 +57,20 @@ type p2pSDWAN struct {
 	gateway       net.IP
 	virtualIP     *net.IPNet
 	internalRoute *IPTree
+	routeMtx      sync.RWMutex
+}
+
+func (s *p2pSDWAN) setInternalRoute(t *IPTree) {
+	s.routeMtx.Lock()
+	s.internalRoute = t
+	s.routeMtx.Unlock()
+}
+
+func (s *p2pSDWAN) getInternalRoute() *IPTree {
+	s.routeMtx.RLock()
+	t := s.internalRoute
+	s.routeMtx.RUnlock()
+	return t
 }
 
 func (s *p2pSDWAN) reset() {
@@ -62,7 +82,7 @@ func (s *p2pSDWAN) reset() {
 		return true
 	})
 	// clear internel route
-	s.internalRoute = NewIPTree("")
+	s.setInternalRoute(NewIPTree(""))
 	// clear p2papp
 	for _, node := range gConf.getSDWAN().Nodes {
 		gConf.delete(AppConfig{SrcPort: 0, PeerNode: node.Name})
@@ -77,20 +97,46 @@ func (s *p2pSDWAN) init() error {
 	if gConf.getSDWAN().Gateway == "" {
 		gLog.d("sdwan init: not in sdwan clear all ")
 	}
-	if s.internalRoute == nil {
-		s.internalRoute = NewIPTree("")
+	if s.getInternalRoute() == nil {
+		s.setInternalRoute(NewIPTree(""))
 	}
 
 	if gw, sn, err := net.ParseCIDR(gConf.getSDWAN().Gateway); err == nil { // preserve old gateway
 		s.gateway = gw
 		s.subnet = sn
 	}
+	if s.subnet == nil {
+		s.gateway = net.IPv4zero
+		s.subnet = &net.IPNet{IP: net.IPv4zero, Mask: net.CIDRMask(24, 32)}
+	}
+	routeTree := s.getInternalRoute()
+	if routeTree == nil {
+		routeTree = NewIPTree("")
+		s.setInternalRoute(routeTree)
+	}
 
-	for _, node := range gConf.getDelNodes() {
+	delNodes := gConf.getDelNodes()
+	addNodes := gConf.getAddNodes()
+	if s.tun == nil {
+		// No live tun (first start or restart after Android stop): rebuild all routes/apps
+		// from the current SD-WAN config instead of relying on the diff against the old config.
+		s.setInternalRoute(NewIPTree(""))
+		routeTree = s.getInternalRoute()
+		s.sysRoute.Range(func(key, value interface{}) bool {
+			s.sysRoute.Delete(key)
+			return true
+		})
+		if all := gConf.getSDWAN().Nodes; len(all) > 0 {
+			delNodes = nil
+			addNodes = all
+			gLog.i("sdwan init: rebuild from current config, nodes=%d", len(all))
+		}
+	}
+	for _, node := range delNodes {
 		gLog.d("sdwan init: deal deleted node: %s", node.Name)
 		gLog.d("sdwan init: delRoute: %s, %s ", node.IP, s.gateway.String())
 		// delRoute(node.IP, s.gateway.String()) // TODO: seems no need delelte each node
-		s.internalRoute.Del(node.IP, node.IP)
+		routeTree.Del(node.IP, node.IP)
 		ipNum, _ := inetAtoN(node.IP)
 		s.sysRoute.Delete(ipNum)
 		// if node.Name == gConf.Network.Node {
@@ -120,12 +166,12 @@ func (s *p2pSDWAN) init() error {
 			for i := range minIP {
 				maxIP[i] = minIP[i] | ^ipnet.Mask[i]
 			}
-			s.internalRoute.Del(minIP.String(), maxIP.String())
+			routeTree.Del(minIP.String(), maxIP.String())
 			delRoute(ipnet.String(), s.gateway.String())
 			gLog.d("sdwan init: resource delRoute: %s, %s ", ipnet.String(), s.gateway.String())
 		}
 	}
-	for _, node := range gConf.getAddNodes() {
+	for _, node := range addNodes {
 		gLog.d("sdwan init: deal add node: %s", node.Name)
 		ipNet := &net.IPNet{
 			IP:   net.ParseIP(node.IP),
@@ -153,9 +199,9 @@ func (s *p2pSDWAN) init() error {
 			return err
 		}
 		s.sysRoute.Store(ip, &sdwanNode{name: node.Name, id: NodeNameToID(node.Name)})
-		s.internalRoute.AddIntIP(ip, ip, &sdwanNode{name: node.Name, id: NodeNameToID(node.Name)})
+		routeTree.AddIntIP(ip, ip, &sdwanNode{name: node.Name, id: NodeNameToID(node.Name)})
 	}
-	for _, node := range gConf.getAddNodes() {
+	for _, node := range addNodes {
 		if node.Name == gConf.Network.Node { // not deal resource itself
 			continue
 		}
@@ -188,7 +234,7 @@ func (s *p2pSDWAN) init() error {
 				for i := range minIP {
 					maxIP[i] = minIP[i] | ^ipnet.Mask[i]
 				}
-				s.internalRoute.Add(minIP.String(), maxIP.String(), &sdwanNode{name: node.Name, id: NodeNameToID(node.Name)})
+				routeTree.Add(minIP.String(), maxIP.String(), &sdwanNode{name: node.Name, id: NodeNameToID(node.Name)})
 				// add sys route
 				gLog.d("sdwan init: addRoute %s %s %s", ipnet.String(), s.gateway.String(), s.tun.tunName)
 				addRoute(ipnet.String(), s.gateway.String(), s.tun.tunName)
@@ -202,24 +248,74 @@ func (s *p2pSDWAN) init() error {
 
 func (s *p2pSDWAN) run() {
 	s.sysRoute.Range(func(key, value interface{}) bool {
+		if GNetwork == nil || GNetwork.isStopped() {
+			return false
+		}
 		node := value.(*sdwanNode)
 		GNetwork.ConnectNode(node.name)
 		return true
 	})
 }
 
-func (s *p2pSDWAN) readNodeLoop() {
+func (s *p2pSDWAN) stopAndroid() {
+	gLog.i("sdwan stopAndroid")
+	if s.tun != nil {
+		s.tun.Stop()
+		s.tun = nil
+	}
+	s.tunErr = ""
+	s.sysRoute.Range(func(key, value interface{}) bool {
+		s.sysRoute.Delete(key)
+		return true
+	})
+	s.setInternalRoute(NewIPTree(""))
+	s.virtualIP = nil
+	// Drop stale config/packets queued for the previous VPN session.
+	for {
+		select {
+		case <-AndroidSDWANConfig:
+		default:
+			goto drainedConfig
+		}
+	}
+drainedConfig:
+	for {
+		select {
+		case <-AndroidReadTun:
+		default:
+			goto drainedRead
+		}
+	}
+drainedRead:
+	for {
+		select {
+		case <-AndroidWriteTun:
+		default:
+			goto drainedWrite
+		}
+	}
+drainedWrite:
+}
+
+func (s *p2pSDWAN) readNodeLoop(tun *optun) {
 	gLog.d("sdwan readNodeLoop start")
 	defer gLog.d("sdwan readNodeLoop end")
 	writeBuff := make([][]byte, 1)
 	for {
-		nd := GNetwork.ReadNode(time.Second * 10) // TODO: read multi packet
-		if nd == nil {
-			gLog.dev("waiting for node data")
-			continue
+		var nd []byte
+		select {
+		case <-tun.stopCh:
+			return
+		case nd = <-GNetwork.nodeData:
+			if nd == nil {
+				continue
+			}
 		}
 		head := PacketHeader{}
-		parseHeader(nd, &head)
+		if err := parseHeader(nd, &head); err != nil {
+			gLog.d("write tun drop invalid packet len=%d err=%s", len(nd), err)
+			continue
+		}
 		gLog.dev("write tun dst ip=%s,len=%d", net.IP{byte(head.dst >> 24), byte(head.dst >> 16), byte(head.dst >> 8), byte(head.dst)}.String(), len(nd))
 		if PIHeaderSize == 0 {
 			writeBuff[0] = nd
@@ -228,7 +324,7 @@ func (s *p2pSDWAN) readNodeLoop() {
 			copy(writeBuff[0][PIHeaderSize:], nd)
 		}
 
-		len, err := s.tun.Write(writeBuff, PIHeaderSize)
+		len, err := tun.Write(writeBuff, PIHeaderSize)
 		if err != nil {
 			gLog.d("write tun dst ip=%s,len=%d,error:%s", net.IP{byte(head.dst >> 24), byte(head.dst >> 16), byte(head.dst >> 8), byte(head.dst)}.String(), len, err)
 		}
@@ -243,7 +339,11 @@ func isBroadcastOrMulticast(ipUint32 uint32, subnet *net.IPNet) bool {
 func (s *p2pSDWAN) routeTunPacket(p []byte, head *PacketHeader) {
 	var node *sdwanNode
 	// v, ok := s.routes.Load(ih.dst)
-	v, ok := s.internalRoute.Load(head.dst)
+	routeTree := s.getInternalRoute()
+	if routeTree == nil {
+		return
+	}
+	v, ok := routeTree.Load(head.dst)
 	if !ok || v == nil {
 		if isBroadcastOrMulticast(head.dst, s.subnet) {
 			gLog.dev("multicast ip=%s", net.IP{byte(head.dst >> 24), byte(head.dst >> 16), byte(head.dst >> 8), byte(head.dst)}.String())
@@ -262,7 +362,7 @@ func (s *p2pSDWAN) routeTunPacket(p []byte, head *PacketHeader) {
 	}
 }
 
-func (s *p2pSDWAN) readTunLoop() {
+func (s *p2pSDWAN) readTunLoop(tun *optun) {
 	gLog.d("sdwan readTunLoop start")
 	defer gLog.d("sdwan readTunLoop end")
 	readBuff := make([][]byte, ReadTunBuffNum)
@@ -272,18 +372,21 @@ func (s *p2pSDWAN) readTunLoop() {
 	readBuffSize := make([]int, ReadTunBuffNum)
 	ih := PacketHeader{}
 	for {
-		n, err := s.tun.Read(readBuff, readBuffSize, PIHeaderSize)
+		n, err := tun.Read(readBuff, readBuffSize, PIHeaderSize)
 		if err != nil {
 			gLog.e("read tun fail: %s", err)
 			return
 		}
 		for i := 0; i < n; i++ {
-			if readBuffSize[i] > ReadTunBuffSize {
-				gLog.e("read tun overflow: len=%d", readBuffSize[i])
+			if readBuffSize[i] <= 0 || readBuffSize[i] > ReadTunBuffSize {
+				gLog.e("read tun invalid size: len=%d", readBuffSize[i])
 				continue
 			}
-			parseHeader(readBuff[i][PIHeaderSize:readBuffSize[i]+PIHeaderSize], &ih)
-			gLog.dev("read tun dst ip=%s,len=%d", net.IP{byte(ih.dst >> 24), byte(ih.dst >> 16), byte(ih.dst >> 8), byte(ih.dst)}.String(), readBuffSize[0])
+			if err := parseHeader(readBuff[i][PIHeaderSize:readBuffSize[i]+PIHeaderSize], &ih); err != nil {
+				gLog.d("read tun drop invalid packet len=%d err=%s", readBuffSize[i], err)
+				continue
+			}
+			gLog.dev("read tun dst ip=%s,len=%d", net.IP{byte(ih.dst >> 24), byte(ih.dst >> 16), byte(ih.dst >> 8), byte(ih.dst)}.String(), readBuffSize[i])
 			s.routeTunPacket(readBuff[i][PIHeaderSize:readBuffSize[i]+PIHeaderSize], &ih)
 		}
 	}
@@ -301,8 +404,8 @@ func (s *p2pSDWAN) StartTun() error {
 		}
 		s.tun = tun
 		s.tunErr = ""
-		go s.readTunLoop()
-		go s.readNodeLoop() // multi-thread read will cause packets out of order, resulting in slower speeds
+		go s.readTunLoop(tun)
+		go s.readNodeLoop(tun) // multi-thread read will cause packets out of order, resulting in slower speeds
 	}
 	err := setTunAddr(s.tun.tunName, s.virtualIP.String(), sdwan.Gateway, s.tun.dev)
 	if err != nil {
@@ -317,24 +420,35 @@ func handleSDWAN(subType uint16, msg []byte) error {
 	var err error
 	switch subType {
 	case MsgSDWANInfoRsp:
+		if len(msg) < openP2PHeaderSize {
+			return ErrMsgFormat
+		}
 		rsp := SDWANInfo{}
-		if err = json.Unmarshal(msg[openP2PHeaderSize:], &rsp); err != nil {
+		body := msg[openP2PHeaderSize:]
+		if err = json.Unmarshal(body, &rsp); err != nil {
 			return ErrMsgFormat
 		}
 		gLog.i("sdwan init:%s", prettyJson(rsp))
 		// GNetwork.sdwan.detail = &rsp
 		if gConf.Network.previousIP != gConf.Network.publicIP || gConf.getSDWAN().CentralNode != rsp.CentralNode || gConf.getSDWAN().Gateway != rsp.Gateway {
 			GNetwork.sdwan.reset()
-			preAndroidSDWANConfig = "" // let androind app reset vpnservice
+			androidSetPreConfig("") // let androind app reset vpnservice
 		}
 		gConf.setSDWAN(rsp)
 		if runtime.GOOS == "android" {
-			if !compareResources(preAndroidSDWANConfig, string(msg[openP2PHeaderSize:])) { // when config change, notify android app
+			if !compareSDWANConfig(androidGetPreConfig(), string(body)) { // when config change, notify android app
+				copied := append([]byte(nil), body...)
+				// Keep only the newest config if Android hasn't consumed the previous one.
 				select {
-				case AndroidSDWANConfig <- msg[openP2PHeaderSize:]:
+				case <-AndroidSDWANConfig:
 				default:
 				}
-				preAndroidSDWANConfig = string(msg[openP2PHeaderSize:])
+				select {
+				case AndroidSDWANConfig <- copied:
+					androidSetPreConfig(string(body))
+				default:
+					gLog.w("AndroidSDWANConfig busy, drop config notify")
+				}
 			}
 		}
 		err = GNetwork.sdwan.init()
@@ -353,31 +467,79 @@ func handleSDWAN(subType uint16, msg []byte) error {
 }
 
 // for android vpnservice
-func compareResources(json1, json2 string) bool {
+type sdwanConfigKey struct {
+	ID            uint64
+	Name          string
+	Gateway       string
+	Mode          string
+	CentralNode   string
+	ForceRelay    int32
+	PunchPriority int32
+	Enable        int32
+	TunnelNum     int32
+	Mtu           int32
+	Nodes         []SDWANNode
+}
+
+func normalizeSDWANConfig(network SDWANInfo) sdwanConfigKey {
+	nodes := make([]SDWANNode, 0, len(network.Nodes))
+	for _, node := range network.Nodes {
+		if node != nil {
+			nodes = append(nodes, *node)
+		}
+	}
+	sort.Slice(nodes, func(i, j int) bool {
+		if nodes[i].Name != nodes[j].Name {
+			return nodes[i].Name < nodes[j].Name
+		}
+		if nodes[i].IP != nodes[j].IP {
+			return nodes[i].IP < nodes[j].IP
+		}
+		return nodes[i].Resource < nodes[j].Resource
+	})
+	return sdwanConfigKey{
+		ID:            network.ID,
+		Name:          network.Name,
+		Gateway:       network.Gateway,
+		Mode:          network.Mode,
+		CentralNode:   network.CentralNode,
+		ForceRelay:    network.ForceRelay,
+		PunchPriority: network.PunchPriority,
+		Enable:        network.Enable,
+		TunnelNum:     network.TunnelNum,
+		Mtu:           network.Mtu,
+		Nodes:         nodes,
+	}
+}
+
+func compareSDWANConfig(json1, json2 string) bool {
+	if json1 == "" || json2 == "" {
+		return false
+	}
 	var net1, net2 SDWANInfo
 	if err := json.Unmarshal([]byte(json1), &net1); err != nil {
-		fmt.Println("Error parsing json1:", err)
-		fmt.Println("Error parsing json1:", string(json1))
+		gLog.e("compareSDWANConfig parse json1 error:%s", err)
 		return false
 	}
 	if err := json.Unmarshal([]byte(json2), &net2); err != nil {
-		fmt.Println("Error parsing json2:", err)
-		fmt.Println("Error parsing json1:", string(json2))
+		gLog.e("compareSDWANConfig parse json2 error:%s", err)
 		return false
 	}
-
-	// 获取所有资源并比较
-	resources1 := getResources(net1)
-	resources2 := getResources(net2)
-	return reflect.DeepEqual(resources1, resources2)
-}
-
-func getResources(network SDWANInfo) []string {
-	var resources []string
-	for _, node := range network.Nodes {
-		if node.Resource != "" {
-			resources = append(resources, node.Resource)
+	k1 := normalizeSDWANConfig(net1)
+	k2 := normalizeSDWANConfig(net2)
+	if len(k1.Nodes) != len(k2.Nodes) {
+		return false
+	}
+	if k1.ID != k2.ID || k1.Name != k2.Name || k1.Gateway != k2.Gateway ||
+		k1.Mode != k2.Mode || k1.CentralNode != k2.CentralNode ||
+		k1.ForceRelay != k2.ForceRelay || k1.PunchPriority != k2.PunchPriority ||
+		k1.Enable != k2.Enable || k1.TunnelNum != k2.TunnelNum || k1.Mtu != k2.Mtu {
+		return false
+	}
+	for i := range k1.Nodes {
+		if k1.Nodes[i] != k2.Nodes[i] {
+			return false
 		}
 	}
-	return resources
+	return true
 }

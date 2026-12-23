@@ -1,21 +1,21 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep gomobile generated bindings and entry points
+-keep class go.** { *; }
+-keep class openp2p.** { *; }
+-keep class cn.openp2p.OpenP2PService { *; }
+-keep class cn.openp2p.OpenP2PService$LocalBinder { *; }
+-keep class cn.openp2p.BootReceiver { *; }
+-keep class cn.openp2p.ui.** { *; }
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# gomobile JNI glue relies on reflection and JNI naming
+-dontwarn go.**
+-dontwarn openp2p.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Remove verbose/debug logs from release code
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

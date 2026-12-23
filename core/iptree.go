@@ -24,6 +24,11 @@ type IPTreeValue struct {
 
 // TODO: deal interset
 func (iptree *IPTree) DelIntIP(minIP uint32, maxIP uint32) {
+	iptree.treeMtx.Lock()
+	defer iptree.treeMtx.Unlock()
+	if iptree.tree == nil {
+		return
+	}
 	iptree.tree.Remove(minIP)
 }
 
@@ -125,20 +130,29 @@ func (iptree *IPTree) Load(ip uint32) (interface{}, bool) {
 func (iptree *IPTree) Size() int {
 	iptree.treeMtx.RLock()
 	defer iptree.treeMtx.RUnlock()
+	if iptree.tree == nil {
+		return 0
+	}
 	return iptree.tree.Size()
 }
 
 func (iptree *IPTree) Print() {
 	iptree.treeMtx.RLock()
 	defer iptree.treeMtx.RUnlock()
-	log.Println("size:", iptree.Size())
+	if iptree.tree == nil {
+		log.Println("size: 0")
+		return
+	}
+	log.Println("size:", iptree.tree.Size())
 	log.Println(iptree.tree.String())
 }
 
 func (iptree *IPTree) Clear() {
 	iptree.treeMtx.Lock()
 	defer iptree.treeMtx.Unlock()
-	iptree.tree.Clear()
+	if iptree.tree != nil {
+		iptree.tree.Clear()
+	}
 }
 
 // input format 127.0.0.1,192.168.1.0/24,10.1.1.30-10.1.1.50

@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_grouped"
+    android:orientation="vertical">
+
+    <FrameLayout style="@style/TopBar">
+        <TextView
+            android:id="@+id/backButton"
+            style="@style/TopBarAction"
+            android:layout_gravity="start|center_vertical"
+            android:text="@string/top_back" />
+
+        <TextView
+            style="@style/TopBarTitle"
+            android:text="@string/title_background" />
+    </FrameLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="32dp">
+
+            <!-- 系统设置 -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_system_settings" />
+
+            <LinearLayout style="@style/IOSCard">
+
+                <LinearLayout
+                    android:id="@+id/rowBatteryOptimization"
+                    style="@style/Row"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:text="@string/row_battery_title" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/row_battery_sub"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ImageView style="@style/Chevron" />
+                </LinearLayout>
+
+                <View style="@style/Divider" />
+
+                <LinearLayout
+                    android:id="@+id/rowAppSettings"
+                    style="@style/Row"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:text="@string/row_app_title" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/row_app_sub"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <ImageView style="@style/Chevron" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 通用建议 -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_common_tips" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="5dp"
+                    android:padding="16dp"
+                    android:text="@string/common_tips"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- 华为 / 荣耀 -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_brand_huawei" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/brand_huawei"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- 小米 / Redmi -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_brand_xiaomi" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/brand_xiaomi"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- OPPO / 一加 / 真我 -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_brand_oppo" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/brand_oppo"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- vivo / iQOO -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_brand_vivo" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/brand_vivo"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- 三星 -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_brand_samsung" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/brand_samsung"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- 魅族 -->
+            <TextView
+                style="@style/GroupHeader"
+                android:text="@string/group_brand_meizu" />
+
+            <LinearLayout style="@style/IOSCard">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:padding="16dp"
+                    android:text="@string/brand_meizu"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/FooterText"
+                android:layout_marginTop="16dp"
+                android:text="@string/background_footer" />
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

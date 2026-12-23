@@ -79,35 +79,53 @@ func pkcs7Padding(plainData []byte, dataLen, blockSize int) int {
 }
 
 func pkcs7UnPadding(origData []byte, dataLen int) ([]byte, error) {
+	if dataLen <= 0 || dataLen > len(origData) {
+		return nil, fmt.Errorf("wrong pkcs7 data size:%d", dataLen)
+	}
 	unPadLen := int(origData[dataLen-1])
-	if unPadLen <= 0 || unPadLen > 16 {
+	if unPadLen <= 0 || unPadLen > 16 || unPadLen > dataLen {
 		return nil, fmt.Errorf("wrong pkcs7 padding head size:%d", unPadLen)
+	}
+	for _, b := range origData[dataLen-unPadLen : dataLen] {
+		if int(b) != unPadLen {
+			return nil, fmt.Errorf("wrong pkcs7 padding content")
+		}
 	}
 	return origData[:(dataLen - unPadLen)], nil
 }
 
 // AES-CBC
 func encryptBytes(key []byte, out, in []byte, plainLen int) ([]byte, error) {
+	if plainLen < 0 || plainLen > len(in) {
+		return nil, fmt.Errorf("invalid plain data length:%d", plainLen)
+	}
 	if len(key) == 0 {
 		return in[:plainLen], nil
+	}
+	padLen := aes.BlockSize - plainLen%aes.BlockSize
+	total := plainLen + padLen
+	if total > len(in) || total > len(out) {
+		return nil, fmt.Errorf("encrypt buffer too small: need %d, in=%d, out=%d", total, len(in), len(out))
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	//iv := out[:aes.BlockSize]
-	//if _, err := io.ReadFull(rand.Reader, iv); err != nil {
-	//	return nil, err
-	//}
 	mode := cipher.NewCBCEncrypter(block, cbcIVBlock)
-	total := pkcs7Padding(in, plainLen, aes.BlockSize) + plainLen
+	pkcs7Padding(in, plainLen, aes.BlockSize)
 	mode.CryptBlocks(out[:total], in[:total])
 	return out[:total], nil
 }
 
 func decryptBytes(key []byte, out, in []byte, dataLen int) ([]byte, error) {
+	if dataLen <= 0 || dataLen > len(in) || dataLen > len(out) {
+		return nil, fmt.Errorf("invalid decrypt data length:%d", dataLen)
+	}
 	if len(key) == 0 {
 		return in[:dataLen], nil
+	}
+	if dataLen%aes.BlockSize != 0 {
+		return nil, fmt.Errorf("invalid encrypted data length:%d", dataLen)
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -135,11 +153,11 @@ func netInfo() *NetInfo {
 			gLog.d("netInfo error:%s", err)
 			continue
 		}
-		defer r.Body.Close()
 		buf := make([]byte, 1024*64)
-		n, err := r.Body.Read(buf)
-		if err != nil && err != io.EOF {
-			gLog.d("error reading response body: %s", err)
+		n, readErr := io.ReadFull(r.Body, buf)
+		r.Body.Close()
+		if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
+			gLog.d("error reading response body: %s", readErr)
 			continue
 		}
 		rsp := NetInfo{}
@@ -173,17 +191,20 @@ const GREATER int = 1
 const LESS int = -1
 
 func compareVersion(v1, v2 string) int {
-	if v1 == v2 {
-		return EQUAL
-	}
 	v1Arr := strings.Split(v1, ".")
 	v2Arr := strings.Split(v2, ".")
-	for i, subVer := range v1Arr {
-		if len(v2Arr) <= i {
-			return GREATER
+	maxLen := len(v1Arr)
+	if len(v2Arr) > maxLen {
+		maxLen = len(v2Arr)
+	}
+	for i := 0; i < maxLen; i++ {
+		subv1, subv2 := 0, 0
+		if i < len(v1Arr) {
+			subv1, _ = strconv.Atoi(v1Arr[i])
 		}
-		subv1, _ := strconv.Atoi(subVer)
-		subv2, _ := strconv.Atoi(v2Arr[i])
+		if i < len(v2Arr) {
+			subv2, _ = strconv.Atoi(v2Arr[i])
+		}
 		if subv1 > subv2 {
 			return GREATER
 		}
@@ -191,7 +212,7 @@ func compareVersion(v1, v2 string) int {
 			return LESS
 		}
 	}
-	return LESS
+	return EQUAL
 }
 
 func parseMajorVer(ver string) int {
@@ -324,14 +345,12 @@ func moveFile(src, dst string) error {
 	}
 	// windows could not rename running executable, so copy then delete
 	if runtime.GOOS == "windows" {
-		err = copyFile(src, dst)
-		if err != nil {
-			return err
+		if copyErr := copyFile(src, dst); copyErr != nil {
+			return copyErr
 		}
-
-		os.Remove(src)
+		return os.Remove(src)
 	}
-	return nil
+	return err
 }
 
 func copyFile(src, dst string) error {

@@ -85,20 +85,23 @@ func (vl *v4Listener) listenUDP() error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), UnderlayConnectTimeout)
-	defer cancel()
 	defer vl.udpListener.Close()
 	for {
 		sess, err := vl.udpListener.Accept(context.Background())
 		if err != nil {
 			break
 		}
-		stream, err := sess.AcceptStream(ctx)
-		if err != nil {
-			break
-		}
-		ul := &underlayQUIC{writeMtx: &sync.Mutex{}, Stream: stream, Connection: sess}
-		go vl.handleConnection(ul)
+		go func(sess quic.Connection) {
+			ctx, cancel := context.WithTimeout(context.Background(), UnderlayConnectTimeout)
+			defer cancel()
+			stream, err := sess.AcceptStream(ctx)
+			if err != nil {
+				sess.CloseWithError(1, "accept stream timeout")
+				return
+			}
+			ul := &underlayQUIC{writeMtx: &sync.Mutex{}, Stream: stream, Connection: sess}
+			vl.handleConnection(ul)
+		}(sess)
 	}
 	vl.udpListener = nil
 	return err
@@ -110,17 +113,30 @@ func (vl *v4Listener) handleConnection(ul underlay) {
 	_, buff, err := ul.ReadBuffer()
 	if err != nil || buff == nil {
 		gLog.e("v4Listener read MsgTunnelHandshake error:%s", err)
+		ul.Close()
+		return
 	}
-	ul.WriteBytes(MsgP2P, MsgTunnelHandshakeAck, buff)
+	if err := ul.WriteBytes(MsgP2P, MsgTunnelHandshakeAck, buff); err != nil {
+		gLog.e("v4Listener write MsgTunnelHandshakeAck error:%s", err)
+		ul.Close()
+		return
+	}
 	var tid uint64
 	if string(buff) == "OpenP2P,hello" { // old client
 		// save remoteIP as key
-		remoteAddr := ul.RemoteAddr().(*net.TCPAddr).IP
-		ipBytes := remoteAddr.To4()
+		remoteAddr, ok := ul.RemoteAddr().(*net.TCPAddr)
+		if !ok || remoteAddr.IP.To4() == nil {
+			gLog.e("v4Listener old client non-tcp remote addr")
+			ul.Close()
+			return
+		}
+		ipBytes := remoteAddr.IP.To4()
 		tid = uint64(binary.BigEndian.Uint32(ipBytes)) // bytes not enough for uint64
 		gLog.d("hello %s", string(buff))
 	} else {
 		if len(buff) < 8 {
+			gLog.e("v4Listener handshake buff too short len=%d", len(buff))
+			ul.Close()
 			return
 		}
 		tid = binary.LittleEndian.Uint64(buff[:8])

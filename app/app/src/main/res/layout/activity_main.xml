@@ -1,0 +1,736 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg_grouped">
+
+    <ScrollView
+        android:id="@+id/mainScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:background="@color/bg_grouped"
+        android:scrollbars="none">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <!-- 连接 Tab -->
+            <LinearLayout
+                android:id="@+id/pageConnect"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="24dp">
+
+                <TextView
+                    style="@style/LargeTitle"
+                    android:text="@string/app_name" />
+
+                <!-- 连接状态 -->
+                <TextView
+                    style="@style/GroupHeader"
+                    android:text="@string/group_status" />
+
+                <LinearLayout style="@style/IOSCard">
+
+                    <LinearLayout style="@style/RowStatic"
+                        android:layout_height="56dp">
+
+                        <View
+                            android:id="@+id/statusDot"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@drawable/bg_dot"
+                            android:backgroundTint="@color/gray" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:singleLine="true"
+                            android:text="@string/label_status"
+                            android:textColor="@color/text_primary"
+                            android:textSize="17sp" />
+
+                        <TextView
+                            android:id="@+id/statusText"
+                            style="@style/RowValue"
+                            android:maxWidth="230dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="@string/status_disconnected" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_device_node" />
+
+                        <TextView
+                            android:id="@+id/nodeNameValue"
+                            style="@style/RowValue"
+                            android:maxWidth="220dp"
+                            android:ellipsize="end"
+                            android:singleLine="true"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_network" />
+
+                        <TextView
+                            android:id="@+id/networkNameValue"
+                            style="@style/RowValue"
+                            android:maxWidth="220dp"
+                            android:ellipsize="end"
+                            android:singleLine="true"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_gateway" />
+
+                        <TextView
+                            android:id="@+id/gatewayValue"
+                            style="@style/RowValue"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_node_count" />
+
+                        <TextView
+                            android:id="@+id/nodeCountValue"
+                            style="@style/RowValue"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Token -->
+                <TextView
+                    style="@style/GroupHeader"
+                    android:text="@string/group_token" />
+
+                <LinearLayout style="@style/IOSCard"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/token_label"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <EditText
+                        android:id="@+id/tokenInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_input"
+                        android:hint="@string/token_hint"
+                        android:inputType="number"
+                        android:imeOptions="actionDone"
+                        android:maxLength="20"
+                        android:paddingStart="13dp"
+                        android:paddingEnd="13dp"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="17sp"
+                        android:importantForAutofill="no" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tokenError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="32dp"
+                    android:layout_marginEnd="32dp"
+                    android:layout_marginTop="7dp"
+                    android:text="@string/token_invalid"
+                    android:textColor="@color/red"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/FooterText"
+                    android:text="@string/token_footer" />
+
+                <TextView
+                    android:id="@+id/connectButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
+                    android:layout_marginTop="20dp"
+                    android:background="@drawable/bg_button_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/btn_connect"
+                    android:textColor="@color/white"
+                    android:textSize="17sp" />
+
+                <TextView
+                    style="@style/FooterText"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/footer_disclaimer" />
+            </LinearLayout>
+
+            <!-- 节点 Tab -->
+            <LinearLayout
+                android:id="@+id/pageNodes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/LargeTitle"
+                    android:text="@string/title_nodes" />
+
+                <TextView
+                    style="@style/GroupHeader"
+                    android:text="@string/group_network_status" />
+
+                <LinearLayout style="@style/IOSCard">
+
+                    <LinearLayout style="@style/RowStatic"
+                        android:layout_height="52dp">
+
+                        <View
+                            android:id="@+id/nodStatusDot"
+                            android:layout_width="9dp"
+                            android:layout_height="9dp"
+                            android:background="@drawable/bg_dot"
+                            android:backgroundTint="@color/gray" />
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:singleLine="true"
+                            android:text="@string/label_status" />
+
+                        <TextView
+                            android:id="@+id/nodStatusText"
+                            style="@style/RowValue"
+                            android:maxWidth="200dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="@string/status_disconnected" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_network" />
+
+                        <TextView
+                            android:id="@+id/nodNetworkValue"
+                            style="@style/RowValue"
+                            android:maxWidth="220dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_network_mode" />
+
+                        <TextView
+                            android:id="@+id/nodModeValue"
+                            style="@style/RowValue"
+                            android:maxWidth="220dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_central_node" />
+
+                        <TextView
+                            android:id="@+id/nodCentralValue"
+                            style="@style/RowValue"
+                            android:maxWidth="220dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_gateway" />
+
+                        <TextView
+                            android:id="@+id/nodGatewayValue"
+                            style="@style/RowValue"
+                            android:maxWidth="220dp"
+                            android:singleLine="true"
+                            android:ellipsize="end"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_tunnel_count" />
+
+                        <TextView
+                            android:id="@+id/nodTunnelValue"
+                            style="@style/RowValue"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout style="@style/RowStatic">
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/label_mtu" />
+
+                        <TextView
+                            android:id="@+id/nodMtuValue"
+                            style="@style/RowValue"
+                            android:text="@string/value_none" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/nodesHeader"
+                    style="@style/GroupHeader"
+                    android:text="@string/group_node_list" />
+
+                <LinearLayout
+                    android:id="@+id/nodesCard"
+                    style="@style/IOSCard">
+
+                    <TextView
+                        android:id="@+id/nodesEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:padding="16dp"
+                        android:text="@string/nodes_empty"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="15sp" />
+
+                    <LinearLayout
+                        android:id="@+id/nodesContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 设置 Tab -->
+            <LinearLayout
+                android:id="@+id/pageSettings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/LargeTitle"
+                    android:text="@string/title_settings" />
+
+                <TextView
+                    style="@style/GroupHeader"
+                    android:text="@string/group_appearance" />
+
+                <LinearLayout style="@style/IOSCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="13dp"
+                        android:paddingBottom="14dp">
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="match_parent"
+                            android:text="@string/appearance_theme" />
+
+                        <LinearLayout
+                            android:id="@+id/themeSegment"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_segment_track"
+                            android:orientation="horizontal"
+                            android:padding="2dp">
+
+                            <TextView
+                                android:id="@+id/themeSystem"
+                                style="@style/SegmentItem"
+                                android:text="@string/theme_system" />
+
+                            <TextView
+                                android:id="@+id/themeLight"
+                                style="@style/SegmentItem"
+                                android:text="@string/theme_light" />
+
+                            <TextView
+                                android:id="@+id/themeDark"
+                                style="@style/SegmentItem"
+                                android:text="@string/theme_dark" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="13dp"
+                        android:paddingBottom="16dp">
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="match_parent"
+                            android:text="@string/appearance_font_size" />
+
+                        <LinearLayout
+                            android:id="@+id/fontSegment"
+                            android:layout_width="match_parent"
+                            android:layout_height="34dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_segment_track"
+                            android:orientation="horizontal"
+                            android:padding="2dp">
+
+                            <TextView
+                                android:id="@+id/fontSmall"
+                                style="@style/SegmentItem"
+                                android:text="@string/font_small" />
+
+                            <TextView
+                                android:id="@+id/fontNormal"
+                                style="@style/SegmentItem"
+                                android:text="@string/font_normal" />
+
+                            <TextView
+                                android:id="@+id/fontLarge"
+                                style="@style/SegmentItem"
+                                android:text="@string/font_large" />
+
+                            <TextView
+                                android:id="@+id/fontXlarge"
+                                style="@style/SegmentItem"
+                                android:text="@string/font_xlarge" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/appearance_preview"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/FooterText"
+                    android:text="@string/appearance_footer" />
+
+                <TextView
+                    style="@style/GroupHeader"
+                    android:text="@string/group_general" />
+
+                <LinearLayout style="@style/IOSCard">
+
+                    <LinearLayout
+                        android:id="@+id/rowConsole"
+                        style="@style/Row">
+
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_icon_blue">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_globe"
+                                android:tint="@color/white" />
+                        </FrameLayout>
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/row_console" />
+
+                        <ImageView style="@style/Chevron" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout
+                        android:id="@+id/rowBackground"
+                        style="@style/Row">
+
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_icon_green">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_shield"
+                                android:tint="@color/white" />
+                        </FrameLayout>
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/row_background" />
+
+                        <ImageView style="@style/Chevron" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout
+                        android:id="@+id/rowLog"
+                        style="@style/Row">
+
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_icon_orange">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_log"
+                                android:tint="@color/white" />
+                        </FrameLayout>
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/row_log" />
+
+                        <ImageView style="@style/Chevron" />
+                    </LinearLayout>
+
+                    <View style="@style/Divider" />
+
+                    <LinearLayout
+                        android:id="@+id/rowAbout"
+                        style="@style/Row">
+
+                        <FrameLayout
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_icon_gray">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_info"
+                                android:tint="@color/white" />
+                        </FrameLayout>
+
+                        <TextView
+                            style="@style/RowLabel"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/row_about" />
+
+                        <TextView
+                            android:id="@+id/aboutVersion"
+                            style="@style/RowValue"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+
+    <!-- iOS 风格底部 Tab 栏 -->
+    <LinearLayout
+        android:id="@+id/tabBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/tab_bar">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.5dp"
+            android:background="@color/separator" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/tabConnect"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/tabConnectIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_tab_connect"
+                    android:tint="@color/accent" />
+
+                <TextView
+                    android:id="@+id/tabConnectLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/tab_connect"
+                    android:textColor="@color/accent"
+                    android:textSize="10sp"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabNodes"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/tabNodesIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_tab_nodes"
+                    android:tint="@color/tab_inactive" />
+
+                <TextView
+                    android:id="@+id/tabNodesLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/tab_nodes"
+                    android:textColor="@color/tab_inactive"
+                    android:textSize="10sp"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabSettings"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?android:attr/selectableItemBackgroundBorderless">
+
+                <ImageView
+                    android:id="@+id/tabSettingsIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_tab_settings"
+                    android:tint="@color/tab_inactive" />
+
+                <TextView
+                    android:id="@+id/tabSettingsLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/tab_settings"
+                    android:textColor="@color/tab_inactive"
+                    android:textSize="10sp"
+                    android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
